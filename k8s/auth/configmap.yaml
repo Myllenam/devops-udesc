@@ -7,7 +7,7 @@ data:
   SERVER_PORT: "8080"
   SPRING_PROFILES_ACTIVE: "k8s"
 
-  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/auth_db"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres-auth:5432/auth_db"
 
   USUARIOS_SERVICE_URL: "http://usuarios:8080"
 

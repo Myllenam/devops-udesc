@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: emprestimos
-          image: ghcr.io/myllenam/devops-udesc-emprestimos:develop
+          image: myllenamiranda/biblioteca-emprestimos:k8s
           imagePullPolicy: Always
           ports:
             - name: http
