@@ -1,8 +1,22 @@
 # Biblioteca — Microsserviços e DevOps (UDESC)
 
-Sistema acadêmico de gerenciamento de biblioteca desenvolvido com arquitetura de microsserviços. O projeto demonstra integração síncrona por HTTP, comunicação assíncrona por RabbitMQ, orquestração de empréstimos com o padrão **SAGA**, conteinerização, integração e entrega contínuas (CI/CD), versionamento semântico, atualização automatizada de dependências, ambientes **DEV** e **HOMOL**, e observabilidade com **Prometheus** e **Grafana**.
+Sistema acadêmico de gerenciamento de biblioteca em **Java 21 e Spring Boot**, com quatro microsserviços, **SAGA com RabbitMQ**, PostgreSQL, Nginx, CI/CD e observabilidade.
 
-> **Projeto acadêmico.** Os ambientes públicos utilizam serviços gratuitos do Render e podem demorar a responder após períodos de inatividade. O Prometheus e o Grafana são executados localmente, mas consultam as métricas publicadas pelos microsserviços nos dois ambientes. A disponibilidade dos endpoints depende do estado dos serviços e das configurações vigentes.
+Este repositório reúne duas etapas do projeto. **Clique na etapa desejada para expandir sua documentação**, sem sair deste README.
+
+| Etapa | Ambiente | Principais entregas |
+| --- | --- | --- |
+| **T2 — CI/CD e ambientes** | Docker Compose, GHCR e Render | Git Flow, testes, JaCoCo, SonarQube Cloud, DEV/HOMOL, SemVer, Dependabot, Prometheus e Grafana |
+| **T3 — Orquestração Kubernetes** | Minikube local | Deployments com 2 réplicas, Ingress, ConfigMaps, Secrets, PVCs, RabbitMQ, Prometheus e Grafana dentro do cluster |
+
+> **Observação:** o T2 usa serviços hospedados no Render e monitoramento local com Docker Compose; o T3 usa Minikube e monitoramento executado dentro do Kubernetes. Não é necessário iniciar os dois ambientes ao mesmo tempo.
+
+---
+
+<details id="t2">
+<summary><strong>📦 T2 — Integração e entrega contínuas (Docker Compose, Render e GHCR)</strong> · clique para expandir</summary>
+
+> **Projeto acadêmico — T2.** Os ambientes públicos utilizam serviços gratuitos do Render e podem demorar a responder após inatividade. Prometheus e Grafana executam localmente via Docker Compose e monitoram os serviços hospedados em DEV e HOMOL.
 
 ## 1. Tecnologias
 
@@ -396,3 +410,256 @@ curl -i https://biblioteca-auth-homol.onrender.com/v3/api-docs
 Código-fonte e workflows: https://github.com/Myllenam/devops-udesc
 
 Projeto desenvolvido para a disciplina de DevOps da UDESC.
+
+</details>
+
+---
+
+<details id="t3">
+<summary><strong>☸️ T3 — Kubernetes, Minikube e observabilidade</strong> · clique para expandir</summary>
+
+O T3 mantém os mesmos quatro microsserviços e o padrão SAGA, mas executa a aplicação em um cluster Kubernetes local, usando **Minikube com driver Docker**. Cada microsserviço Java possui **duas réplicas**. A infraestrutura inclui quatro PostgreSQL independentes, RabbitMQ, Gateway Nginx, Ingress Nginx, Prometheus e Grafana **dentro do cluster**.
+
+> **Distinção importante:** as seções anteriores documentam o T2 (Docker Compose e Render). Os comandos a seguir documentam o T3 (Minikube). Não é necessário iniciar os dois ambientes ao mesmo tempo; isso evita conflitos de portas e excesso de consumo de memória.
+
+## 1. Arquitetura do T3
+
+```mermaid
+flowchart TD
+    Cliente[Postman / Navegador] --> Ingress[Ingress Nginx]
+    Ingress --> Gateway[Gateway Nginx - 2 réplicas]
+    Gateway --> A[Auth - 2 réplicas]
+    Gateway --> U[Usuários - 2 réplicas]
+    Gateway --> L[Livros - 2 réplicas]
+    Gateway --> E[Empréstimos - 2 réplicas]
+    A --> DBA[(PostgreSQL Auth)]
+    U --> DBU[(PostgreSQL Usuários)]
+    L --> DBL[(PostgreSQL Livros)]
+    E --> DBE[(PostgreSQL Empréstimos)]
+    E <-->|Eventos SAGA| MQ[(RabbitMQ)]
+    L <-->|Eventos| MQ
+    U <-->|Validação / respostas| MQ
+    P[Prometheus no cluster] -->|/actuator/prometheus| A
+    P -->|/actuator/prometheus| U
+    P -->|/actuator/prometheus| L
+    P -->|/actuator/prometheus| E
+    G[Grafana no cluster] --> P
+```
+
+Os recursos Kubernetes ficam em `k8s/`, separados por componente. São utilizados **Deployments**, **Services**, **ConfigMaps**, **Secrets**, **PersistentVolumeClaims (PVCs)** e **Ingress**. O serviço de métricas usa descoberta de pods, permitindo acompanhar individualmente as duas réplicas Java por microsserviço.
+
+| Componente | Réplicas desejadas no T3 | Imagem |
+| --- | ---: | --- |
+| Auth | 2 | `myllenamiranda/biblioteca-auth:k8s` |
+| Usuários | 2 | `myllenamiranda/biblioteca-usuarios:k8s` |
+| Livros | 2 | `myllenamiranda/biblioteca-livros:k8s` |
+| Empréstimos | 2 | `myllenamiranda/biblioteca-emprestimos:k8s` |
+| Gateway | 2 | `nginx:stable-alpine` |
+| PostgreSQL (um por serviço) | 1 por banco | `postgres:16-alpine` |
+| RabbitMQ | 1 | `rabbitmq:3-management-alpine` |
+| Prometheus / Grafana | 1 cada | imagens oficiais |
+
+## 2. Pré-requisitos e primeira instalação
+
+- Docker Desktop iniciado e funcional (`docker info`).
+- Minikube, kubectl e Git instalados.
+- Imagens Docker Hub acessíveis pelo cluster.
+- Para reproduzir a configuração utilizada no Mac ARM64: cluster com **4 CPUs e 6144 MiB de memória** (ajustar de acordo com a capacidade do computador).
+- Secrets locais preenchidos com credenciais de desenvolvimento próprias. **Não utilizar credenciais demonstrativas em ambientes expostos.**
+
+```bash
+# Na pasta do repositório
+docker info
+minikube start --driver=docker --cpus=4 --memory=6144
+minikube addons enable ingress
+kubectl get nodes
+kubectl get pods -n ingress-nginx
+```
+
+Antes de implantar, **prepare os arquivos `secret.yaml` locais** de cada componente, seguindo os respectivos exemplos versionados no repositório. Confira os nomes, as chaves de cada Secret, as URLs dos Services e o valor do `METRICS_TOKEN` compartilhado entre serviços e o coletor Prometheus. Mantenha os Secrets reais fora do Git e **não execute os arquivos de exemplo como se fossem as credenciais finais**.
+
+Para uma instalação nova, aplique os manifests **por dependência**, a partir das pastas de `k8s/`:
+
+1. ConfigMaps, Secrets, PVCs e Services de **PostgreSQL e RabbitMQ**; depois seus Deployments.
+2. ConfigMaps, Secrets e Services de **Auth, Usuários, Livros e Empréstimos**; depois seus Deployments.
+3. ConfigMap, Service e Deployment do **Gateway** e o `k8s/ingress.yaml`.
+4. ServiceAccount/RBAC, ConfigMap, Secret, PVC, Service e Deployment do **Prometheus**; então ConfigMap, Secret, PVC, Service e Deployment do **Grafana**.
+
+As pastas contêm manifests por serviço; use `kubectl apply -f <caminho-do-manifest.yaml>` para aplicar cada recurso. A ordem acima evita inicializar aplicações antes das dependências. **Não aplicar indiscriminadamente arquivos `*example*` ou Secrets reais no controle de versão.** Para checar os nomes disponíveis antes da instalação:
+
+```bash
+find k8s -type f \( -name '*.yaml' -o -name '*.yml' \) | sort
+```
+
+Após aplicar os manifests:
+
+```bash
+kubectl rollout status deployment/auth --timeout=180s
+kubectl rollout status deployment/usuarios --timeout=180s
+kubectl rollout status deployment/livros --timeout=180s
+kubectl rollout status deployment/emprestimos --timeout=180s
+kubectl rollout status deployment/gateway --timeout=180s
+kubectl get deployments
+kubectl get pods
+kubectl get pvc
+kubectl get ingress
+```
+
+> **Retomada:** se o cluster já foi configurado, não precisa reaplicar todos os arquivos. Basta iniciar o Docker Desktop e executar `minikube start`. Os Deployments recriam ou reiniciam os pods conforme necessário.
+
+## 3. Comandos de retomada e interfaces (T3)
+
+```bash
+# Iniciar o ambiente já instalado
+minikube start
+minikube status
+kubectl get nodes
+kubectl get deployments
+kubectl get pods
+kubectl get pvc
+
+# Opcional: abrir interface de administração Kubernetes
+minikube dashboard
+```
+
+Para acessar as interfaces, execute **cada port-forward em um terminal separado** e mantenha o processo aberto:
+
+| Ferramenta | Comando | Endereço local |
+| --- | --- | --- |
+| Ingress / Gateway | `kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8088:80` | `http://localhost:8088` |
+| RabbitMQ Management | `kubectl port-forward svc/rabbitmq 15672:15672` | `http://localhost:15672` |
+| Prometheus | `kubectl port-forward svc/prometheus 9090:9090` | `http://localhost:9090/targets` |
+| Grafana | `kubectl port-forward svc/grafana 3001:3000` | `http://localhost:3001` |
+
+As credenciais de administração são configuradas nos **Secrets locais** correspondentes. Não devem ser publicadas no README ou no repositório.
+
+Teste do Ingress e do roteamento de Livros:
+
+```bash
+curl -i http://localhost:8088/gateway-health
+curl -i http://localhost:8088/livros
+```
+
+No teste realizado em **2 de dezembro de 2026**, o endpoint `/gateway-health` retornou `HTTP 200` com corpo `OK`, e `/livros` retornou `HTTP 200`. Outros endpoints podem exigir JWT (código `401`/`403` sem autenticação). Para testes no Postman, defina `baseUrl` como `http://localhost:8088` e utilize as rotas e credenciais descritas na seção **API: teste rápido**.
+
+## 4. SAGA e RabbitMQ no Kubernetes
+
+O Empréstimos coordena o processo assíncrono. A operação de teste é iniciada por `POST /emprestimos`, com IDs válidos de usuário/livro; a confirmação depende do acompanhamento de `GET /emprestimos/{sagaId}` até o estado final. Um retorno `202 Accepted` isolado não prova conclusão da SAGA.
+
+Durante os testes do T3, a interface do RabbitMQ apresentou as seguintes filas:
+
+- `livros.reservar.queue`
+- `livros.devolver.queue`
+- `livros.compensar.queue`
+- `usuarios.validar.queue`
+- `saga.emprestimo.reply.queue`
+
+Foram observadas **cinco filas**, conexões e consumidores ativos, sem mensagens acumuladas no momento da captura. Isso comprova a disponibilidade da infraestrutura de mensageria, mas não substitui a verificação do **resultado final da SAGA** ou de um cenário de compensação.
+
+```bash
+# Estado das filas
+kubectl exec deployment/rabbitmq -- rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers
+
+# Logs dos microsserviços durante os testes
+kubectl logs deployment/emprestimos --since=5m
+kubectl logs deployment/livros --since=5m
+kubectl logs deployment/usuarios --since=5m
+```
+
+## 5. Observabilidade no Kubernetes
+
+O Prometheus e o Grafana são executados como Deployments Kubernetes, com armazenamento persistente. O job de coleta **`biblioteca-k8s`** descobre pods das aplicações, acessa `/actuator/prometheus` e fornece os labels `app` e `pod` para identificar microsserviços e réplicas.
+
+Na validação do T3, o Prometheus mostrou **8/8 targets das aplicações em estado `UP`** (duas réplicas de cada microsserviço). No Grafana, o dashboard foi ajustado para usar variáveis:
+
+| Variável | Consulta / origem |
+| --- | --- |
+| `application` | Valores do label `app` da métrica `up` |
+| `instance` | Valores do label `pod`, filtrados por `app = $application` |
+
+Exemplos de PromQL para os painéis:
+
+```promql
+sum(up{job="biblioteca-k8s"})
+```
+
+```promql
+sum by (app) (up{job="biblioteca-k8s"})
+```
+
+```promql
+process_uptime_seconds{job="biblioteca-k8s",app="$application",pod="$instance"}
+```
+
+```promql
+sum(jvm_memory_used_bytes{job="biblioteca-k8s",app="$application",pod="$instance",area="heap"})
+```
+
+```promql
+process_cpu_usage{job="biblioteca-k8s",app="$application",pod="$instance"} * 100
+```
+
+Para o datasource **Prometheus no Grafana dentro do cluster**, utilize `http://prometheus:9090` (nome do Service, e não `localhost`).
+
+## 6. Resiliência: teste de autorrecuperação
+
+O Deployment `livros` mantém `replicas: 2`. Em teste no T3, um pod foi excluído e o Kubernetes criou uma nova instância automaticamente; a nova instância apareceu como `Running` no Dashboard.
+
+Para reproduzir durante a apresentação:
+
+```bash
+kubectl get pods -l app=livros
+# Substituir pelo nome exato de UM pod listado
+kubectl delete pod NOME_DO_POD
+kubectl rollout status deployment/livros --timeout=180s
+kubectl get pods -l app=livros
+kubectl get deployment livros
+```
+
+O resultado esperado ao final é `READY 2/2` para o Deployment de Livros. Não exclua deliberadamente pods de banco de dados ou RabbitMQ para esta demonstração.
+
+## 7. CI/CD para o T3
+
+Os cinco workflows existentes em `.github/workflows/` executam validações por componente e publicam imagens no **GHCR**, com hooks de deploy para o **Render** em `develop`/`main` (fluxo do T2).
+
+Para o T3, as imagens Java em uso no cluster são publicadas no Docker Hub com tag `:k8s` e precisam ser compatíveis com `linux/arm64` (Mac) e `linux/amd64` (ambientes x86). A ampliação proposta dos workflows consiste em:
+
+1. Configurar QEMU e Docker Buildx.
+2. Fazer login no Docker Hub com `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN`, armazenados em **GitHub Actions Secrets**.
+3. Publicar imagens multiarch para Auth, Usuários, Livros e Empréstimos, preservando GHCR/Render.
+4. Restringir a publicação da tag `:k8s` à branch designada para o T3 (por exemplo, `develop`).
+5. Atualizar as imagens no **Minikube local** manualmente, após a execução bem-sucedida dos workflows.
+
+**Situação da automação:** a publicação no GHCR e os hooks Render estão configurados nos workflows existentes. A publicação multiarch no Docker Hub **deve ser considerada pendente até a alteração ser aplicada aos quatro workflows e confirmada por execução bem-sucedida no GitHub Actions**. O cluster funcional foi validado com imagens `:k8s` previamente publicadas no Docker Hub.
+
+Para uma atualização controlada, prefira publicar **tags imutáveis/versionadas** e atualizar o Deployment para a nova versão. Como alternativa, se o projeto permanecer usando `:k8s`, confira a política de pull e force a recriação dos pods para que a nova imagem seja obtida; `rollout restart` sozinho não garante baixar novamente uma tag reutilizada quando a política é `IfNotPresent`.
+
+## 8. Evidências e roteiro de avaliação do T3
+
+| Demonstração | Evidência sugerida |
+| --- | --- |
+| Cluster íntegro | `kubectl get nodes`, `kubectl get deployments` |
+| Duas réplicas por microsserviço | `kubectl get pods` ou Kubernetes Dashboard |
+| Persistência | `kubectl get pvc` com volumes `Bound` |
+| Ingress e Gateway | `curl -i http://localhost:8088/gateway-health` |
+| APIs funcionando | Postman, incluindo autenticação e Livros |
+| Mensageria | RabbitMQ Management: filas, conexões, consumidores, taxas |
+| SAGA completa | Postman: status final de empréstimo e efeitos associados |
+| Métricas | Prometheus Targets com 8/8 pods `UP` |
+| Gráficos | Dashboard do Grafana com filtros por serviço e pod |
+| Autorrecuperação | Exclusão de um pod `livros` e retorno a `2/2` |
+| CI/CD | GitHub Actions: execução bem-sucedida e tags publicadas |
+
+Antes da avaliação, execute `kubectl get deployments` e confirme que Auth, Usuários, Livros e Empréstimos estão com `READY 2/2`. Abra as quatro interfaces via `port-forward` e utilize dados de teste preparados no Postman. Salve as capturas em uma pasta de evidências **sem credenciais nem tokens**.
+
+## 9. Encerramento do ambiente T3
+
+Interrompa os `port-forward` com `Ctrl+C` em cada terminal e desligue o cluster sem apagar recursos:
+
+```bash
+minikube stop
+```
+
+Para retomar, inicie o Docker Desktop e execute `minikube start`. **Não use `minikube delete`**, a menos que queira remover o cluster e recriar a instalação.
+
+</details>
