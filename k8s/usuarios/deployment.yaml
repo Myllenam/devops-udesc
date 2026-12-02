@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: usuarios
-          image: ghcr.io/myllenam/devops-udesc-usuarios:develop
+          image: myllenamiranda/biblioteca-usuarios:k8s
           imagePullPolicy: Always
           ports:
             - name: http

@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: livros
-          image: ghcr.io/myllenam/devops-udesc-livros:develop
+          image: myllenamiranda/biblioteca-livros:k8s
           imagePullPolicy: Always
           ports:
             - name: http
