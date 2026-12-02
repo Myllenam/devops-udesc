@@ -99,7 +99,7 @@ jobs:
             type=sha,format=long,prefix=sha-
 
       - name: Publicar imagem do API Gateway
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./api-gateway
           file: ./api-gateway/Dockerfile
@@ -109,7 +109,7 @@ jobs:
 
       - name: Publicar imagem Kubernetes no Docker Hub
         if: github.ref == 'refs/heads/develop'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./api-gateway
           file: ./api-gateway/Dockerfile

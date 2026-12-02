@@ -109,7 +109,7 @@ jobs:
             type=sha,format=long,prefix=sha-
 
       - name: Publicar imagem de Empréstimos
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./emprestimos
           file: ./emprestimos/Dockerfile
@@ -119,7 +119,7 @@ jobs:
 
       - name: Publicar imagem Kubernetes no Docker Hub
         if: github.ref == 'refs/heads/develop'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./emprestimos
           file: ./emprestimos/Dockerfile
