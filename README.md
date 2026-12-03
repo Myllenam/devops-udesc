@@ -2,14 +2,90 @@
 
 Sistema acadêmico de gerenciamento de biblioteca em **Java 21 e Spring Boot**, com quatro microsserviços, **SAGA com RabbitMQ**, PostgreSQL, Nginx, CI/CD e observabilidade.
 
-Este repositório reúne duas etapas do projeto. **Clique na etapa desejada para expandir sua documentação**, sem sair deste README.
+Este repositório reúne as **três etapas do trabalho**. Clique na etapa desejada para expandir sua documentação, sem sair deste README.
 
-| Etapa | Ambiente | Principais entregas |
+| Etapa | Foco | Principais entregas |
 | --- | --- | --- |
+| **T1 — Docker** | Execução local com Docker Compose | Subir a aplicação, seus microsserviços e dependências em containers e verificar as APIs |
 | **T2 — CI/CD e ambientes** | Docker Compose, GHCR e Render | Git Flow, testes, JaCoCo, SonarQube Cloud, DEV/HOMOL, SemVer, Dependabot, Prometheus e Grafana |
 | **T3 — Orquestração Kubernetes** | Minikube local | Deployments com 2 réplicas, Ingress, ConfigMaps, Secrets, PVCs, RabbitMQ, Prometheus e Grafana dentro do cluster |
 
-> **Observação:** o T2 usa serviços hospedados no Render e monitoramento local com Docker Compose; o T3 usa Minikube e monitoramento executado dentro do Kubernetes. Não é necessário iniciar os dois ambientes ao mesmo tempo.
+> **Observação:** o T1 executa a aplicação localmente no Docker Compose; o T2 acrescenta automação, ambientes remotos e observabilidade; o T3 implanta a solução no Minikube. Não é necessário iniciar esses ambientes simultaneamente.
+
+---
+
+<details id="t1">
+<summary><strong>🐳 T1 — Execução da Biblioteca com Docker e Docker Compose</strong> · clique para expandir</summary>
+
+## 1. Objetivo
+
+No **Trabalho 1**, o foco foi executar a aplicação de Biblioteca localmente com **Docker**, utilizando **Docker Compose** para subir os containers necessários. A proposta desta etapa foi colocar o sistema em funcionamento de forma conteinerizada, antes das evoluções de CI/CD (T2) e Kubernetes (T3).
+
+## 2. Componentes executados
+
+A aplicação é formada pelos microsserviços **Auth**, **Usuários**, **Livros** e **Empréstimos**, com um **API Gateway Nginx** na entrada. O ambiente local também utiliza **PostgreSQL** para persistência e **RabbitMQ** para a comunicação assíncrona da SAGA.
+
+O arquivo `docker-compose.yml` organiza a execução desses componentes e suas configurações de rede, portas e variáveis de ambiente.
+
+## 3. Pré-requisitos
+
+- Docker Desktop (ou Docker Engine com Docker Compose)
+- Git
+- Portas necessárias disponíveis na máquina
+
+## 4. Como executar
+
+Clone o projeto e prepare as variáveis de ambiente:
+
+```bash
+git clone https://github.com/Myllenam/devops-udesc.git
+cd devops-udesc
+cp .env.example .env
+```
+
+Edite o arquivo `.env` e defina as variáveis necessárias, como senhas dos bancos, credenciais do RabbitMQ e segredo JWT. **Não envie o `.env` para o GitHub.**
+
+Suba os containers:
+
+```bash
+docker compose up -d --build
+```
+
+Confira se os containers foram iniciados:
+
+```bash
+docker compose ps
+```
+
+Para consultar os logs de um serviço, por exemplo:
+
+```bash
+docker compose logs -f livros
+```
+
+## 5. Teste rápido
+
+Com o Gateway disponível na porta HTTP `80` (configuração local padrão), teste a rota de Livros:
+
+```bash
+curl -i http://localhost/livros
+```
+
+É possível utilizar o Postman para testar as demais rotas da aplicação, incluindo autenticação e empréstimos. A documentação detalhada da API e da SAGA está na seção do **T2**.
+
+## 6. Encerrar a aplicação
+
+```bash
+docker compose down
+```
+
+Esse comando interrompe e remove os containers e a rede criados pelo Compose, **sem apagar os volumes nomeados por padrão**. Evite `docker compose down -v` se quiser preservar os dados locais.
+
+## 7. Resultado da etapa
+
+A entrega do T1 consistiu em **executar o sistema localmente por meio de containers Docker**, verificando que os serviços e suas dependências podiam ser iniciados e acessados pelo ambiente conteinerizado. O T2 ampliou esse ambiente com CI/CD e deploy remoto; o T3, com orquestração Kubernetes.
+
+</details>
 
 ---
 
